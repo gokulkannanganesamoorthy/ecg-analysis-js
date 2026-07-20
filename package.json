@@ -1,0 +1,19 @@
+{
+  "name": "ecg-analysis-js",
+  "version": "1.0.0",
+  "description": "ECG and HRV Signal Processing Library",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "fft.js": "^4.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "author": "Gokul",
+  "license": "MIT"
+}
