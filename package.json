@@ -1,7 +1,7 @@
 {
   "name": "ecg-analysis-js",
-  "version": "1.0.1",
-  "description": "ECG and HRV Signal Processing Library",
+  "version": "1.1.0",
+  "description": "ECG and HRV Signal Processing Library with Sensor Fusion",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

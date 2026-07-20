@@ -27,17 +27,24 @@ export interface ECGAnalysisResult {
     peaks: Peak[];
     intervals: RRInterval[];
     hrv: HRVMetrics | null;
+    meanPTT?: number | null;
 }
 
 export class ECGAnalyzer {
     
     /**
-     * Analyzes raw ECG data (timestamp, value) to extract peaks, intervals, and HRV metrics.
-     * @param data Array of objects containing {timestamp, value}
+     * Analyzes raw ECG data to extract peaks, intervals, and HRV metrics.
+     * Can optionally fuse PPG data to calculate Pulse Transit Time (PTT).
+     * @param data Array of ECG objects containing {timestamp, value}
+     * @param ppgData Optional Array of PPG objects containing {timestamp, value}
      * @param threshold Minimum amplitude to be considered an R-Peak
      */
-    public analyze(data: {timestamp: number, value: number}[], threshold: number = 300): ECGAnalysisResult {
-        if (data.length < 5) return { peaks: [], intervals: [], hrv: null };
+    public analyze(
+        data: {timestamp: number, value: number}[], 
+        ppgData?: {timestamp: number, value: number}[], 
+        threshold: number = 300
+    ): ECGAnalysisResult {
+        if (data.length < 5) return { peaks: [], intervals: [], hrv: null, meanPTT: null };
 
         // 1. Detect R-Peaks
         const peaks: Peak[] = [];
@@ -85,7 +92,52 @@ export class ECGAnalyzer {
         // 3. Calculate HRV
         const hrv = this.calculateHRV(rriRaw, peaks.map(p => p.timestamp));
 
-        return { peaks, intervals, hrv };
+        // 4. Sensor Fusion: Calculate Pulse Transit Time (PTT)
+        let meanPTT = null;
+        if (ppgData && ppgData.length > 0 && peaks.length > 0) {
+            meanPTT = this.calculatePTT(peaks, ppgData);
+        }
+
+        return { peaks, intervals, hrv, meanPTT };
+    }
+
+    private calculatePTT(ecgPeaks: Peak[], ppgData: {timestamp: number, value: number}[]): number | null {
+        const pttValues: number[] = [];
+        
+        // For each ECG R-Peak, find the corresponding PPG peak that arrives shortly after
+        for (const rPeak of ecgPeaks) {
+            // Pulse wave typically arrives at the finger 150ms - 400ms after the R-Peak
+            const windowStart = rPeak.timestamp + 100;
+            const windowEnd = rPeak.timestamp + 500;
+            
+            // Extract the PPG window
+            const ppgWindow = ppgData.filter(p => p.timestamp >= windowStart && p.timestamp <= windowEnd);
+            
+            if (ppgWindow.length > 0) {
+                // Find the maximum peak in this window
+                let maxVal = -Infinity;
+                let maxTimestamp = 0;
+                
+                for (const point of ppgWindow) {
+                    if (point.value > maxVal) {
+                        maxVal = point.value;
+                        maxTimestamp = point.timestamp;
+                    }
+                }
+                
+                const ptt = maxTimestamp - rPeak.timestamp;
+                pttValues.push(ptt);
+            }
+        }
+        
+        if (pttValues.length === 0) return null;
+        
+        // Calculate average PTT, filtering out extreme outliers
+        const validPtt = pttValues.filter(ptt => ptt > 100 && ptt < 500);
+        if (validPtt.length === 0) return null;
+        
+        const sum = validPtt.reduce((a, b) => a + b, 0);
+        return sum / validPtt.length;
     }
 
     private classifyInterval(duration: number, medianRR: number): IntervalClassification {
